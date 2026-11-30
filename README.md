@@ -1,0 +1,99 @@
+# Apparel Sourcing Risk Analytics
+
+[![CI](https://github.com/YOUR-USERNAME/apparel-sourcing-risk/actions/workflows/ci.yml/badge.svg)](https://github.com/YOUR-USERNAME/apparel-sourcing-risk/actions/workflows/ci.yml)
+
+**Where do America's clothes come from, how concentrated is that sourcing, and what would a shock cost?**
+An end-to-end analytics pipeline on official US customs data: 165 months (2013 to 2026) of imports for every
+trading partner at 10-digit product level, from ingestion through tested models to an interactive dashboard.
+
+## What the data shows
+
+| | |
+|---|---|
+| Imports of knitted and woven apparel, 2025 (excluding protective and medical garments) | about $78 billion |
+| China's share of US apparel imports, 2013 to 2025 | 37% to 14% (-23.4 points); Vietnam became the largest supplier in 2025 |
+| Largest gain in share, 2013 to 2025 | Vietnam (+11.1 points), then Bangladesh, Cambodia and India |
+| Average duty as a share of import value, 2024 to 2025 | 15.0% to 25.0% |
+
+These figures come from the gold tables and are shown live in the dashboard. Full results and caveats are in
+`docs/findings.md`; validation is in `docs/data_quality.md`.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  A["US Census Bureau<br/>International Trade API<br/>(imports by HS10 x country)"] -->|"ingest_census.py<br/>retries, auto-split, parallel"| B[("Bronze<br/>raw JSON + pull log")]
+  B -->|"clean: type, flag aggregates,<br/>de-duplicate"| C[("Silver<br/>Parquet")]
+  C --> D["dbt + DuckDB<br/>staging, dimensions, facts, marts<br/>32 data tests"]
+  C --> E["quality_checks.py<br/>reconciliation gate"]
+  C --> F["build_gold.py<br/>Python marts"]
+  D <-->|"parity test:<br/>identical outputs"| F
+  F --> G["Streamlit dashboard"]
+  C -.->|"load_to_bigquery.py"| H[("BigQuery<br/>prod target")]
+  H -.-> D
+  I["OTEXA exports<br/>(independent source)"] -.->|"cross-check"| E
+```
+
+Solid lines run today. Dotted lines (BigQuery production target and the scheduled refresh) are implemented and
+unit tested but have not been run against a live project.
+
+## Engineering practices
+
+- **Resumable, fault-tolerant ingestion.** About 5,600 API requests, newest first, four at a time. Gateway
+  timeouts are retried; requests that are still too heavy split themselves by product prefix and are stitched back
+  together. Every request is logged.
+- **Reconciliation over trust.** Detail countries must add up to Census's own total row for every month and product.
+  Monthly totals must match annual totals for every full year. This style of check caught an error in a second
+  government source (see `docs/data_quality.md`).
+- **Two implementations, one answer.** The marts are built in Python (pandas) and in SQL (dbt). A parity test runs the
+  same data through both and compares the results.
+- **Layered storage.** Bronze (raw, immutable), silver (typed Parquet, memory safe for 8 million rows), gold
+  (business tables).
+- **Tests everywhere.** 92 automated tests (API client with mocked responses, transformations, SQL parity, quality
+  gate), run on every push by GitHub Actions. No API key is needed to run them.
+- **Documented.** Data dictionary, runbook, and data-quality notes in `docs/`.
+
+## Quick start
+
+```bash
+git clone https://github.com/YOUR-USERNAME/apparel-sourcing-risk.git && cd apparel-sourcing-risk
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+python -m pytest tests -q                       # 92 tests, no key needed
+export CENSUS_API_KEY=your_free_key             # https://api.census.gov/data/key_signup.html
+make pull-annual                                # ~480 requests, about an hour
+make silver quality gold dbt
+python -m streamlit run app/app.py
+```
+
+The full monthly history (`make pull-monthly`) is about 5,600 requests and runs for several hours. It is resumable.
+See `docs/runbook.md`.
+
+## Repository layout
+
+| Path | What it is |
+|---|---|
+| `ingest_census.py` | API client: discover, pull, Parquet/CSV silver build |
+| `quality_checks.py` | Data-quality gate with a written report |
+| `build_gold.py` | Python business tables (garment families, concentration, prices, duty, freight) |
+| `dbt_project/` | dbt models and data tests (DuckDB for development, BigQuery as production target) |
+| `app/` | Streamlit dashboard and the pure functions behind it |
+| `load_to_bigquery.py` | Loads Parquet into month-partitioned BigQuery tables |
+| `load_otexa.py`, `compute_metrics.py` | Earlier cross-source work on OTEXA exports |
+| `tests/` | 92 tests |
+| `.github/workflows/` | CI on every push; monthly refresh (needs secrets) |
+| `docs/` | Findings, data dictionary, runbook, data-quality notes |
+
+## Limitations
+
+- Trade data shows where goods were shipped from, not where every input was made, and it cannot show brands or factories.
+- Prices are customs values per unit, not retail prices, and are only compared within one unit (dozens, pieces, dozen pairs).
+- Duty is the calculated duty Customs reports as a share of value. It is a reported average and may not capture every
+  additional tariff, so it should not be quoted as a statutory tariff rate.
+- The latest year is partial and is excluded from trends by default.
+- The dashboard reads the Python gold tables. Pointing it at the dbt marts or BigQuery is a small change not yet made.
+
+## Data source
+
+US Census Bureau, International Trade API (imports by 10-digit HS product and country). Public domain US
+government data.

@@ -1,0 +1,26 @@
+name: apparel_sourcing
+version: "1.0.0"
+config-version: 2
+profile: apparel
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+
+vars:
+  # Folder holding the Parquet files written by `ingest_census.py silver --format parquet`
+  silver_dir: "../data/silver/parquet"
+
+models:
+  apparel_sourcing:
+    staging:
+      +materialized: table
+    marts:
+      +materialized: table
+
+seeds:
+  apparel_sourcing:
+    +quote_columns: false
+    garment_family_cases:
+      +column_types: {hs10: varchar, expected_family: varchar}

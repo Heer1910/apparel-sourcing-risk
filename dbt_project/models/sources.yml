@@ -1,0 +1,12 @@
+version: 2
+
+# Used by the BigQuery target. DuckDB reads the Parquet files directly (see macros/raw_census.sql).
+sources:
+  - name: raw
+    description: Cleaned US Census import data loaded by load_to_bigquery.py
+    schema: "{{ env_var('BQ_RAW_DATASET', 'apparel_raw') }}"
+    tables:
+      - name: census_imports_hs10_annual
+        description: Year-to-date (December = full year) imports by country and 10-digit product
+      - name: census_imports_hs10_monthly
+        description: Monthly imports by country and 10-digit product

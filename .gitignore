@@ -1,0 +1,19 @@
+# data stays out of git; it is rebuilt from the API
+data/
+reports/
+pull*.log
+*.duckdb
+
+# secrets
+.env
+*.json.key
+service-account*.json
+
+# python / tooling
+__pycache__/
+.pytest_cache/
+.venv/
+dbt_project/target/
+dbt_project/logs/
+dbt_project/dbt_packages/
+.DS_Store

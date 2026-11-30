@@ -1,0 +1,17 @@
+# Two targets, same models:
+#   dev  -> DuckDB, local file, used for development and in CI
+#   prod -> BigQuery (free tier / sandbox works for tables and views). Needs: gcloud auth application-default login
+apparel:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: "{{ env_var('DBT_DUCKDB_PATH', '../data/warehouse.duckdb') }}"
+      threads: 4
+    prod:
+      type: bigquery
+      method: oauth
+      project: "{{ env_var('GCP_PROJECT', 'your-gcp-project') }}"
+      dataset: "{{ env_var('BQ_DATASET', 'apparel') }}"
+      location: US
+      threads: 4

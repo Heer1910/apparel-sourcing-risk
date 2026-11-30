@@ -1,0 +1,112 @@
+version: 2
+
+models:
+  - name: stg_census_imports_annual
+    description: >
+      Year-to-date (December = full year) US imports by country and 10-digit product from the Census API,
+      one row per period x country x product. Includes country groupings and Census total rows (flagged).
+    columns:
+      - name: period
+        tests: [not_null]
+      - name: hs10
+        tests: [not_null]
+      - name: value_usd
+        tests: [not_null]
+
+  - name: stg_census_imports_monthly
+    description: Monthly US imports by country and 10-digit product, same grain and flags as the annual staging model.
+    columns:
+      - name: period
+        tests: [not_null]
+      - name: value_usd
+        tests: [not_null]
+
+  - name: dim_country
+    description: One row per Census country code, with a display name and an is_aggregate flag for groupings and totals.
+    columns:
+      - name: country_code
+        tests: [unique, not_null]
+      - name: country
+        tests: [not_null]
+
+  - name: dim_product
+    description: One row per 10-digit HS/HTS product with its garment family (see macros/garment_family.sql).
+    columns:
+      - name: hs10
+        tests: [unique, not_null]
+      - name: garment_family
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                  values: ['Tops', 'Bottoms', 'Dresses & skirts', 'Tailoring & sets', 'Outerwear', 'Sweaters & knitwear',
+                         'Underwear & sleepwear', 'Babies & infants', 'Activewear & swimwear', 'Hosiery & socks',
+                         'Accessories', 'Protective & medical', 'Other apparel']
+
+  - name: fct_imports_annual
+    description: >
+      Detail-country imports (no groupings, no totals) by year-end period, country and 10-digit product, with unit value,
+      freight share and effective duty rate. Partial years (not December) are flagged.
+    columns:
+      - name: import_key
+        description: Hash of period, country code and product; the grain of the table.
+        tests: [unique, not_null]
+      - name: country_code
+        tests:
+          - relationships:
+              arguments: {to: ref('dim_country'), field: country_code}
+      - name: hs10
+        tests:
+          - relationships:
+              arguments: {to: ref('dim_product'), field: hs10}
+      - name: value_usd
+        tests: [not_null]
+      - name: is_price_outlier
+        description: >
+          True for rows worth at least $100,000 whose price per unit is more than 50x or less than 1/50 of the product's
+          median in the same period. Excluded from price marts; kept in value and share marts.
+        tests: [not_null]
+      - name: unit
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['DOZ', 'DPR', 'NO', 'KG', '-', 'PRS', 'X']
+              config: {severity: warn}
+
+  - name: fct_imports_monthly
+    description: Same as fct_imports_annual at monthly grain.
+    columns:
+      - name: import_key
+        tests: [unique, not_null]
+      - name: country_code
+        tests:
+          - relationships:
+              arguments: {to: ref('dim_country'), field: country_code}
+      - name: hs10
+        tests:
+          - relationships:
+              arguments: {to: ref('dim_product'), field: hs10}
+
+  - name: mart_family_country_year
+    description: Value, share and rank of each supplier within each garment family and year.
+    columns:
+      - name: share_of_family
+        tests: [not_null]
+
+  - name: mart_concentration_year
+    description: Concentration of sourcing by garment family and year (HHI over all detail countries, top-N shares, named-country shares).
+    columns:
+      - name: hhi
+        tests: [not_null]
+
+  - name: mart_unit_value_year
+    description: Price per unit (dozens, pieces or dozen pairs) by family, unit, country and year. Units are never mixed.
+
+  - name: mart_duty_freight_year
+    description: Reported duty and freight as shares of import value, by family, country and year.
+
+  - name: mart_family_country_month
+    description: Monthly supplier values and shares by garment family.
+
+  - name: mart_concentration_month
+    description: Monthly concentration (HHI) and named-country shares by garment family.
