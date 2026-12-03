@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6 (November 2026)
+- Dashboard redesigned as an editorial page: fixed light theme (`.streamlit/config.toml`), colour tokens in `app/theme.py`,
+  direct line labels, event bands (2018-19, 2020, 2025), dumbbell charts, controls inside each section, and takeaways
+  computed from the data. A contrast test keeps every text colour at WCAG AA or better.
+- Label and layout fixes after review on real data; deployable app (`app_data/`, `app/requirements.txt`, `make publish-data`).
+- 113 tests.
+
 ## 0.5 (November 2026)
 - Reviewed all 52 flagged rows; added the price-outlier rule (Python and dbt, parity tested).
 - New garment family "Protective & medical" (HS6 621010) removes the 2020 pandemic spike from "All apparel".

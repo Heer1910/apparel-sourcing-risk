@@ -114,3 +114,63 @@ def test_all_apparel_excludes_protective_unless_asked():
     incl = an.family_country(fc, "All apparel incl. protective & medical").groupby("year")["value_usd"].sum()
     assert (incl > base).all() and base.loc[2013] == pytest.approx(1500.0)        # Tops 1000 + Bottoms 500
     assert an.family_country(fc, "Protective & medical")["value_usd"].sum() > 0
+
+
+def duty_table():
+    rows = []
+    for y, partial in [(2024, False), (2025, False), (2026, True)]:
+        for c, v, fr, du, dv in [("China", 1000, 70, 220 if y < 2025 else 440, 1000), ("Vietnam", 2000, 60, 370 if y < 2025 else 570, 2000)]:
+            rows.append([y, partial, "Tops", c, v, fr, dv, du])
+    for r in list(rows):
+        rows.append([r[0], r[1], "Protective & medical", r[3], r[4] * 10, 0, r[6] * 10, 0])
+    return pd.DataFrame(rows, columns=["year", "is_partial_year", "garment_family", "country", "value_usd",
+                                       "freight_usd", "dutiable_value_usd", "calculated_duty_usd"])
+
+
+def test_duty_total_excludes_protective_and_partial_year():
+    d = an.duty_total(duty_table(), "All apparel")
+    assert list(d.index) == [2024, 2025]
+    assert d.loc[2024, "duty_pct"] == pytest.approx((220 + 370) / 3000 * 100)
+    assert d.loc[2025, "duty_pct"] == pytest.approx((440 + 570) / 3000 * 100)
+    assert d.loc[2024, "freight_pct"] == pytest.approx(130 / 3000 * 100)
+    incl = an.duty_total(duty_table(), "All apparel incl. protective & medical")
+    assert incl.loc[2024, "duty_pct"] < d.loc[2024, "duty_pct"]       # protective lines carry no duty and dilute it
+
+
+def test_duty_by_country_orders_by_value_and_reports_both_years():
+    out = an.duty_by_country(duty_table(), "Tops", 2024, 2025, top_n=2)
+    assert out.index.tolist() == ["Vietnam", "China"]
+    assert out.loc["China", "duty_start"] == pytest.approx(22.0) and out.loc["China", "duty_end"] == pytest.approx(44.0)
+
+
+def test_family_dumbbell_and_share_lines():
+    fc = fc_table()
+    d = an.family_dumbbell(fc, "China", 2013, 2014)
+    assert set(d.index) == {"Tops", "Bottoms"}
+    assert d.loc["Tops", "start"] == pytest.approx(60.0) and d.loc["Tops", "end"] == pytest.approx(40.0)
+    assert d.loc["Tops", "change_pp"] == pytest.approx(-20.0)
+    lines = an.share_lines(fc, "Tops", ["China", "Vietnam", "Nowhere"])
+    assert list(lines.columns) == ["China", "Vietnam"] and list(lines.index) == [2013, 2014]
+    assert an.leaders(fc, "Tops", 2014, 2) == ["China", "Vietnam"]
+
+
+def test_headline_reports_leader_change():
+    fc = fc_table()
+    # make Vietnam the leader in 2014
+    fc.loc[(fc["country"] == "Vietnam") & (fc["year"] == 2014), "value_usd"] = 900.0
+    h = an.headline(fc, duty_table().assign(year=lambda d: d["year"].replace({2024: 2013, 2025: 2014, 2026: 2026})))
+    assert h["leader_prev"] == "China" and h["leader_last"] == "Vietnam"
+    assert h["china_first"] > h["china_last"]                          # China fell between the two years
+
+
+def test_cost_stack_adds_up():
+    cs = an.cost_stack(uv_df(), duty_df(), "Tops", "DOZ", "China", 2014)
+    assert cs["price"] + cs["duty"] + cs["freight"] == pytest.approx(cs["landed"])
+
+
+def test_default_gold_dir_prefers_local_build_then_committed_copy(tmp_path):
+    assert an.default_gold_dir(tmp_path) == tmp_path / "app_data"
+    (tmp_path / "data" / "gold").mkdir(parents=True)
+    assert an.default_gold_dir(tmp_path) == tmp_path / "app_data"          # folder exists but is empty
+    (tmp_path / "data" / "gold" / "mart_family_country.csv").write_text("x")
+    assert an.default_gold_dir(tmp_path) == tmp_path / "data" / "gold"

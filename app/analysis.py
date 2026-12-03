@@ -13,7 +13,13 @@ import pandas as pd
 ALL = "All apparel"
 ALL_INCL = "All apparel incl. protective & medical"
 PROTECTIVE = "Protective & medical"     # nonwoven disposable clinical garments; 2020 pandemic surge distorts trends
-GOLD_DEFAULT = Path(__file__).resolve().parent.parent / "data" / "gold"
+def default_gold_dir(root: Path) -> Path:
+    """Local build output if present, otherwise the small committed copy in app_data/ (used when the app is deployed)."""
+    local = root / "data" / "gold"
+    return local if (local / "mart_family_country.csv").exists() else root / "app_data"
+
+
+GOLD_DEFAULT = default_gold_dir(Path(__file__).resolve().parent.parent)
 
 
 def load_gold(path: Path = GOLD_DEFAULT) -> dict[str, pd.DataFrame]:
@@ -141,3 +147,107 @@ def scenario(uv, df, family, unit, from_country, to_country, year, extra_tariff_
         return None
     return {"from": a, "to": b, "change_pct": b["landed"] / a["landed_base"] - 1,
             "gap_usd": b["landed"] - a["landed"]}
+
+
+
+# ---------- helpers used by the redesigned dashboard ----------
+
+def leaders(fc: pd.DataFrame, family: str, year: int, n: int = 8) -> list[str]:
+    g = family_country(fc, family)
+    return g[g["year"] == year].nlargest(n, "value_usd")["country"].tolist()
+
+
+def share_lines(fc: pd.DataFrame, family: str, countries: list[str], include_partial: bool = False) -> pd.DataFrame:
+    """Years in rows, one column per country, share of the family in percent (0 where a country has no trade)."""
+    g = family_country(fc, family)
+    if not include_partial:
+        g = g[~g["is_partial_year"]]
+    w = g[g["country"].isin(countries)].pivot(index="year", columns="country", values="share").reindex(g["year"].unique()).fillna(0.0) * 100
+    return w.sort_index()[[c for c in countries if c in w.columns]]
+
+
+def family_dumbbell(fc: pd.DataFrame, country: str, start: int, end: int) -> pd.DataFrame:
+    """One row per garment family: the country's share of that family in two years (percent) and the change.
+    Shares are computed from values, so the function does not depend on a precomputed share column."""
+    d = fc[fc["garment_family"] != PROTECTIVE]
+    d = d[d["year"].isin([start, end])]
+    totals = d.groupby(["year", "garment_family"])["value_usd"].sum().rename("total")
+    mine = d[d["country"] == country].groupby(["year", "garment_family"])["value_usd"].sum().rename("mine")
+    j = pd.concat([totals, mine], axis=1).fillna({"mine": 0.0})
+    j["share"] = j["mine"] / j["total"] * 100
+    w = j["share"].unstack("year").reindex(columns=[start, end]).fillna(0.0)
+    w.columns = ["start", "end"]
+    w["change_pp"] = w["end"] - w["start"]
+    w["family_value_usd"] = totals.xs(end, level="year")
+    return w.dropna(subset=["family_value_usd"]).sort_values("family_value_usd", ascending=False)
+
+
+def _duty_frame(df: pd.DataFrame, family: str) -> pd.DataFrame:
+    if family == ALL:
+        df = df[df["garment_family"] != PROTECTIVE]
+    elif family != ALL_INCL:
+        df = df[df["garment_family"] == family]
+    return df
+
+
+def duty_total(df: pd.DataFrame, family: str = ALL, include_partial: bool = False) -> pd.DataFrame:
+    """Whole-market duty and freight by year: duty as % of value, effective rate on dutiable value, freight % of value."""
+    d = _duty_frame(df, family)
+    if not include_partial:
+        d = d[~d["is_partial_year"]]
+    g = d.groupby("year")[["value_usd", "freight_usd", "dutiable_value_usd", "calculated_duty_usd"]].sum()
+    return pd.DataFrame({"duty_pct": g["calculated_duty_usd"] / g["value_usd"] * 100,
+                         "effective_pct": g["calculated_duty_usd"] / g["dutiable_value_usd"] * 100,
+                         "freight_pct": g["freight_usd"] / g["value_usd"] * 100})
+
+
+def duty_by_country(df: pd.DataFrame, family: str, y0: int, y1: int, top_n: int = 10) -> pd.DataFrame:
+    """Top suppliers (by value in y1): duty and freight as % of import value in both years."""
+    d = _duty_frame(df, family)
+    d = d[d["year"].isin([y0, y1])]
+    g = d.groupby(["year", "country"])[["value_usd", "freight_usd", "calculated_duty_usd"]].sum()
+    g["duty_pct"] = g["calculated_duty_usd"] / g["value_usd"] * 100
+    g["freight_pct"] = g["freight_usd"] / g["value_usd"] * 100
+    top = g.xs(y1, level="year")["value_usd"].nlargest(top_n).index
+    out = pd.DataFrame({"duty_start": g.xs(y0, level="year")["duty_pct"], "duty_end": g.xs(y1, level="year")["duty_pct"],
+                        "freight_start": g.xs(y0, level="year")["freight_pct"], "freight_end": g.xs(y1, level="year")["freight_pct"],
+                        "value_end_usd": g.xs(y1, level="year")["value_usd"]}).reindex(top)
+    return out.sort_values("value_end_usd", ascending=False)
+
+
+def headline(fc: pd.DataFrame, df: pd.DataFrame) -> dict:
+    """Numbers for the page's opening, all computed from the gold tables."""
+    ys = full_years(fc)
+    first, last, prev = ys[0], ys[-1], ys[-2]
+    g = family_country(fc, ALL)
+    s = g.pivot(index="year", columns="country", values="share").fillna(0.0) * 100
+    leader_last, leader_prev = s.loc[last].idxmax(), s.loc[prev].idxmax()
+    h = hhi_series(fc, ALL)
+    duty = duty_total(df, ALL)
+    return {"first": first, "last": last, "prev": prev,
+            "china_first": float(s.loc[first].get("China", 0)), "china_last": float(s.loc[last].get("China", 0)),
+            "china_yoy_pp": float(s.loc[last].get("China", 0) - s.loc[prev].get("China", 0)),
+            "vietnam_first": float(s.loc[first].get("Vietnam", 0)), "vietnam_last": float(s.loc[last].get("Vietnam", 0)),
+            "leader_last": leader_last, "leader_prev": leader_prev, "leader_share_last": float(s.loc[last, leader_last]),
+            "total_usd_last": float(g[g["year"] == last]["total_usd"].iloc[0]),
+            "total_usd_first": float(g[g["year"] == first]["total_usd"].iloc[0]),
+            "hhi_first": float(h.loc[first]), "hhi_last": float(h.loc[last]),
+            "duty_prev": float(duty.loc[prev, "duty_pct"]), "duty_last": float(duty.loc[last, "duty_pct"])}
+
+
+def cost_stack(uv: pd.DataFrame, df: pd.DataFrame, family: str, unit: str, country: str, year: int,
+               extra_tariff_pts: float = 0.0, freight_multiplier: float = 1.0) -> dict | None:
+    """Price, duty and freight per unit in dollars, for a stacked-bar view of landed cost."""
+    lc = landed_cost(uv, df, family, unit, country, year, extra_tariff_pts, freight_multiplier)
+    if lc is None:
+        return None
+    return {"price": lc["price"], "duty": lc["price"] * lc["duty_pct_adj"], "freight": lc["price"] * lc["freight_pct_adj"],
+            "landed": lc["landed"]}
+
+
+ASIA6 = ["Vietnam", "Bangladesh", "Cambodia", "India", "Indonesia", "Pakistan"]
+
+
+def group_share(fc: pd.DataFrame, family: str, countries: list[str], year: int) -> float:
+    g = family_country(fc, family)
+    return float(g[(g["year"] == year) & g["country"].isin(countries)]["share"].sum() * 100)

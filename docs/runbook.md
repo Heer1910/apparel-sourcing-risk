@@ -40,3 +40,12 @@ secrets `CENSUS_API_KEY` and `GCP_SA_KEY`, variable `GCP_PROJECT`. Locally, use
 3. `python load_to_bigquery.py --project YOUR_PROJECT --measure annual` and `--measure monthly`.
 4. `GCP_PROJECT=YOUR_PROJECT dbt build --target prod` from `dbt_project/` (use `--profiles-dir .`).
 The BigQuery path is written to the documented API but has not been run against a live project; use `--dry-run` first.
+
+## Deploy the dashboard (Streamlit Community Cloud)
+Community Cloud runs the app from the repository root and reads `.streamlit/config.toml` from the root; a dependency file next to the
+entrypoint (`app/requirements.txt`) is used in preference to the root `requirements.txt`, so the deployed app does not install dbt.
+1. After `make gold`, run `make publish-data` (copies the four small gold tables, a few MB, into `app_data/`) and commit them:
+   `git add app_data && git commit -m "Publish dashboard data" && git push`.
+2. On share.streamlit.io choose "Create app", pick this repository and branch `main`, and set the main file path to `app/app.py`.
+3. The app uses `data/gold` when it exists and `app_data/` otherwise, or the folder named in the `GOLD_DIR` environment variable.
+Refresh the published numbers by rerunning `make gold publish-data` and pushing.

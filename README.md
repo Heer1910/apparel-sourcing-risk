@@ -49,7 +49,7 @@ unit tested but have not been run against a live project.
   same data through both and compares the results.
 - **Layered storage.** Bronze (raw, immutable), silver (typed Parquet, memory safe for 8 million rows), gold
   (business tables).
-- **Tests everywhere.** 92 automated tests (API client with mocked responses, transformations, SQL parity, quality
+- **Tests everywhere.** 113 automated tests (API client with mocked responses, transformations, SQL parity, quality
   gate), run on every push by GitHub Actions. No API key is needed to run them.
 - **Documented.** Data dictionary, runbook, and data-quality notes in `docs/`.
 
@@ -59,11 +59,11 @@ unit tested but have not been run against a live project.
 git clone https://github.com/YOUR-USERNAME/apparel-sourcing-risk.git && cd apparel-sourcing-risk
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-python -m pytest tests -q                       # 92 tests, no key needed
+python -m pytest tests -q                       # 113 tests, no key needed
 export CENSUS_API_KEY=your_free_key             # https://api.census.gov/data/key_signup.html
 make pull-annual                                # ~480 requests, about an hour
 make silver quality gold dbt
-python -m streamlit run app/app.py
+python -m streamlit run app/app.py       # set GOLD_DIR to point at another gold folder
 ```
 
 The full monthly history (`make pull-monthly`) is about 5,600 requests and runs for several hours. It is resumable.
@@ -80,7 +80,7 @@ See `docs/runbook.md`.
 | `app/` | Streamlit dashboard and the pure functions behind it |
 | `load_to_bigquery.py` | Loads Parquet into month-partitioned BigQuery tables |
 | `load_otexa.py`, `compute_metrics.py` | Earlier cross-source work on OTEXA exports |
-| `tests/` | 92 tests |
+| `tests/` | 113 tests |
 | `.github/workflows/` | CI on every push; monthly refresh (needs secrets) |
 | `docs/` | Findings, data dictionary, runbook, data-quality notes |
 

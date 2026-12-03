@@ -5,7 +5,7 @@ END ?= 2026-09
 WORKERS ?= 4
 DBT = dbt --project-dir dbt_project --profiles-dir dbt_project
 
-.PHONY: test pull-annual pull-monthly silver quality gold dbt app all
+.PHONY: test pull-annual pull-monthly silver quality gold dbt app publish-data all
 
 test:            ## run unit, data and dbt parity tests
 	$(PY) -m pytest tests -q
@@ -31,6 +31,10 @@ dbt:             ## dbt models and data tests on DuckDB
 	$(DBT) build
 
 app:
-	streamlit run app/app.py
+	python -m streamlit run app/app.py
+
+publish-data:    ## copy the four small dashboard tables into app_data/ so they can be committed and the app deployed
+	mkdir -p app_data
+	cp data/gold/mart_family_country.csv data/gold/mart_concentration.csv data/gold/mart_unit_value.csv data/gold/mart_duty_freight.csv app_data/
 
 all: silver quality gold dbt
