@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7 (December 2026)
+- README: banner, six dashboard images, working CI badge and clone URL, corrected duty caveat.
+- OTEXA scripts moved to `validation/otexa/` with their own README.
+- Dashboard: left margin, legend spacing and label clipping fixes found while rendering the README images.
+
 ## 0.6 (November 2026)
 - Dashboard redesigned as an editorial page: fixed light theme (`.streamlit/config.toml`), colour tokens in `app/theme.py`,
   direct line labels, event bands (2018-19, 2020, 2025), dumbbell charts, controls inside each section, and takeaways

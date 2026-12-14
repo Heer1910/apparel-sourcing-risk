@@ -1,6 +1,8 @@
 # Apparel Sourcing Risk Analytics
 
-[![CI](https://github.com/YOUR-USERNAME/apparel-sourcing-risk/actions/workflows/ci.yml/badge.svg)](https://github.com/YOUR-USERNAME/apparel-sourcing-risk/actions/workflows/ci.yml)
+[![CI](https://github.com/Heer1910/apparel-sourcing-risk/actions/workflows/ci.yml/badge.svg)](https://github.com/Heer1910/apparel-sourcing-risk/actions/workflows/ci.yml)
+
+![China supplied 37% of the clothes America imported in 2013. By 2025, it was 14%.](docs/images/00_banner.png)
 
 **Where do America's clothes come from, how concentrated is that sourcing, and what would a shock cost?**
 An end-to-end analytics pipeline on official US customs data: 165 months (2013 to 2026) of imports for every
@@ -17,6 +19,32 @@ trading partner at 10-digit product level, from ingestion through tested models 
 
 These figures come from the gold tables and are shown live in the dashboard. Full results and caveats are in
 `docs/findings.md`; validation is in `docs/data_quality.md`.
+
+## The dashboard
+
+<img src="docs/images/01_supplier_share.png" width="880" alt="Share of US apparel imports by supplier, 2013 to 2025: China falls from 37% to 14% and Vietnam rises to first place">
+
+**Who supplies the US.** China's share fell from 37% to 14%; Vietnam passed it in 2025. Shaded bands mark the 2018-19 tariffs, the 2020 pandemic and the 2025 tariffs.
+
+<img src="docs/images/02_concentration.png" width="880" alt="Supplier concentration (HHI) fell from 1,667 to 928">
+
+**Concentration.** The Herfindahl-Hirschman Index of suppliers fell 44%. Over the same years six Asian suppliers went from 31% to 53% of imports.
+
+<img src="docs/images/03_china_by_garment.png" width="880" alt="China's share of each garment family in 2013 and 2025">
+
+**Garment by garment.** China's share fell furthest in sweaters, outerwear and underwear, and least in hosiery and accessories.
+
+<img src="docs/images/04_duty_by_supplier.png" width="880" alt="Duty as a share of import value by supplier, 2024 versus 2025">
+
+**The 2025 duty step.** Duty paid rose from 15% to 25% of import value across all apparel, and for China from 22% to 43%.
+
+<img src="docs/images/05_price_tops.png" width="880" alt="Price per dozen of tops by supplier, 2013 to 2025">
+
+**What suppliers charge.** Price per dozen of tops, within one garment family and unit. Prices are customs values and mix products inside a family.
+
+<img src="docs/images/06_landed_cost_scenario.png" width="880" alt="Landed cost of a dozen tops from Vietnam versus Bangladesh in 2025, split into price, duty and freight">
+
+**A scenario tool.** Landed cost per dozen of tops in 2025: price, reported duty and freight, with sliders for extra tariffs and freight cost.
 
 ## Architecture
 
@@ -56,7 +84,7 @@ unit tested but have not been run against a live project.
 ## Quick start
 
 ```bash
-git clone https://github.com/YOUR-USERNAME/apparel-sourcing-risk.git && cd apparel-sourcing-risk
+git clone https://github.com/Heer1910/apparel-sourcing-risk.git && cd apparel-sourcing-risk
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 python -m pytest tests -q                       # 113 tests, no key needed
@@ -79,7 +107,7 @@ See `docs/runbook.md`.
 | `dbt_project/` | dbt models and data tests (DuckDB for development, BigQuery as production target) |
 | `app/` | Streamlit dashboard and the pure functions behind it |
 | `load_to_bigquery.py` | Loads Parquet into month-partitioned BigQuery tables |
-| `load_otexa.py`, `compute_metrics.py` | Earlier cross-source work on OTEXA exports |
+| `validation/otexa/` | Cross-check against an independent source (OTEXA exports); how the 2023 error was found |
 | `tests/` | 113 tests |
 | `.github/workflows/` | CI on every push; monthly refresh (needs secrets) |
 | `docs/` | Findings, data dictionary, runbook, data-quality notes |
@@ -88,8 +116,9 @@ See `docs/runbook.md`.
 
 - Trade data shows where goods were shipped from, not where every input was made, and it cannot show brands or factories.
 - Prices are customs values per unit, not retail prices, and are only compared within one unit (dozens, pieces, dozen pairs).
-- Duty is the calculated duty Customs reports as a share of value. It is a reported average and may not capture every
-  additional tariff, so it should not be quoted as a statutory tariff rate.
+- Duty is the calculated duty Customs reports as a share of value. It rises in the years tariff measures took effect (China in
+  2019, every major supplier in 2025), so it appears to include additional tariffs, but this was not checked rate by rate. Treat it
+  as a reported average, not a statutory tariff rate.
 - The latest year is partial and is excluded from trends by default.
 - The dashboard reads the Python gold tables. Pointing it at the dbt marts or BigQuery is a small change not yet made.
 

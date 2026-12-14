@@ -31,9 +31,9 @@ def color_for(name: str, i: int = 0) -> str:
 def style(fig: go.Figure, height: int = 380, right: int = 110, legend=False, top=None) -> go.Figure:
     """legend: False, True/"top" (above the plot) or "bottom" (use when event labels sit above the plot).
     top: top margin in px; charts with two-line event labels pass EVENT_TOP so the labels are not clipped."""
-    pos = dict(orientation="h", y=1.1, x=0, yanchor="bottom") if legend in (True, "top") else dict(orientation="h", y=-0.22, x=0, yanchor="top")
-    default_top = 40 if legend in (True, "top") else 24
-    fig.update_layout(height=height, margin=dict(l=0, r=right, t=top or default_top, b=60 if legend == "bottom" else 0),
+    pos = dict(orientation="h", y=1.02, x=0, yanchor="bottom") if legend in (True, "top") else dict(orientation="h", y=-0.22, x=0, yanchor="top")
+    default_top = 52 if legend in (True, "top") else 24
+    fig.update_layout(height=height, margin=dict(l=14, r=right, t=top or default_top, b=60 if legend == "bottom" else 0),
                       paper_bgcolor=PAPER, plot_bgcolor=PAPER,
                       font=dict(family="DM Sans, sans-serif", size=14, color=INK), showlegend=bool(legend),
                       legend=dict(font=dict(color=INK), **pos),
@@ -99,9 +99,9 @@ def dumbbell(df, start_label, end_label, end_color, suffix="%", height=None, xti
     fig.add_trace(go.Scatter(x=df["end"], y=names, mode="markers+text", name=str(end_label), text=[fmt_pct(v) if suffix == "%" else f"{v:.1f}" for v in df["end"]],
                              textposition=pos, textfont=dict(color=INK, size=13), marker=dict(size=14, color=end_color),
                              hovertemplate="%{y}: %{x:.1f}" + suffix + f"<extra>{end_label}</extra>"))
-    fig.update_yaxes(range=[len(names) - 0.4, -0.6], gridcolor=GRID, tickfont=dict(color=INK, size=13))
+    fig.update_yaxes(range=[len(names) - 0.4, -0.6], gridcolor=GRID, tickfont=dict(color=INK, size=13), automargin=True)
     fig.update_xaxes(ticksuffix=suffix, title_text=xtitle, title_font=dict(color=MUTED, size=12), rangemode="tozero")
-    return style(fig, height or 120 + 40 * len(names), right=30, legend=True)
+    return style(fig, height or 100 + 40 * len(names), right=30, legend=True)
 
 
 # ---------------------------------------------------------------- page setup
