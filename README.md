@@ -4,6 +4,8 @@
 
 ![China supplied 37% of the clothes America imported in 2013. By 2025, it was 14%.](docs/images/00_banner.png)
 
+**Live dashboard:** [https://your-link-here](https://apparel-sourcing-risk.streamlit.app/)
+
 **Where do America's clothes come from, how concentrated is that sourcing, and what would a shock cost?**
 An end-to-end analytics pipeline on official US customs data: 165 months (2013 to 2026) of imports for every
 trading partner at 10-digit product level, from ingestion through tested models to an interactive dashboard.
